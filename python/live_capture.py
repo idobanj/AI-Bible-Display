@@ -4,7 +4,7 @@ import threading
 import time
 import numpy as np
 import sounddevice as sd
-from audio_pipeline import SAMPLE_RATE, SpeechWindows, remove_overlap
+from audio_pipeline import SAMPLE_RATE, SpeechWindows, StreamingResampler, prepare_speech, remove_overlap
 
 
 def run_live(config, model, engine, prompt, shutdown, emit, resample,
@@ -28,30 +28,35 @@ def run_live(config, model, engine, prompt, shutdown, emit, resample,
             except queue.Full:
                 pass
 
-    def callback(data, frames, timing, status, rate):
+    def callback(data, frames, timing, status, rate, channel):
         if status:
             callback_errors[0] += 1
-        # Use the first input channel. Averaging unrelated mixer channels can cancel speech.
-        mono = data[:, 0] if data.ndim > 1 else data.reshape(-1)
-        put_latest(audio_q, resample(mono, rate, SAMPLE_RATE).copy(), dropped)
+        # Keep the chosen mixer channel separate from unrelated inputs.
+        mono = data[:, channel] if data.ndim > 1 else data.reshape(-1)
+        put_latest(audio_q, (mono.copy(), rate), dropped)
 
     requested = config.get("audio_device")
     device = int(requested) if requested is not None else None
+    requested_channel = max(0, int(config.get("audio_channel", 0)))
     stream = None
     last_error = None
     # If the selected device fails, report it before trying the system default.
     for dev in ([device, None] if device is not None else [None]):
         try:
             info = sd.query_devices(dev, "input") if dev is not None else sd.query_devices(kind="input")
+            max_channels = max(1, int(info["max_input_channels"]))
+            channel = requested_channel if dev == device and requested_channel < max_channels else 0
+            if dev == device and requested_channel >= max_channels:
+                raise ValueError(f"Input has {max_channels} channels, requested channel {requested_channel + 1}")
             rates = list(dict.fromkeys([SAMPLE_RATE, int(info["default_samplerate"]), 48000, 44100]))
-            channels = list(dict.fromkeys([1, max(1, int(info["max_input_channels"]))]))
+            channels = list(dict.fromkeys([channel + 1, max_channels]))
             for rate in rates:
                 for ch in channels:
                     try:
                         stream = sd.InputStream(
                             device=dev, samplerate=rate, channels=ch, dtype="float32",
                             blocksize=int(rate * 0.1),
-                            callback=lambda d, f, t, s, r=rate: callback(d, f, t, s, r))
+                            callback=lambda d, f, t, s, r=rate, c=channel: callback(d, f, t, s, r, c))
                         stream.start()
                         break
                     except Exception as exc:
@@ -63,7 +68,7 @@ def run_live(config, model, engine, prompt, shutdown, emit, resample,
                     break
             if stream is not None:
                 emit({"type": "status", "state": "listening",
-                      "message": f"Listening on {info['name']} at {rate} Hz."})
+                      "message": f"Listening on {info['name']}, channel {channel + 1}, at {rate} Hz."})
                 break
         except Exception as exc:
             last_error = exc
@@ -82,11 +87,13 @@ def run_live(config, model, engine, prompt, shutdown, emit, resample,
             except queue.Empty:
                 continue
             try:
+                audio = prepare_speech(audio)
                 if engine == "groq":
                     raw = groq_transcribe(encode_wav(audio, SAMPLE_RATE), api_key, groq_model, prompt)
                 else:
                     segments, _ = model.transcribe(
-                        audio, language="en", beam_size=int(config.get("beam_size", 3)),
+                        audio, language="en", beam_size=int(config.get("beam_size", 5)),
+                        temperature=0.0,
                         initial_prompt=prompt or None, condition_on_previous_text=False,
                         vad_filter=bool(config.get("vad_filter", True)),
                         vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 200})
@@ -105,18 +112,28 @@ def run_live(config, model, engine, prompt, shutdown, emit, resample,
     worker = threading.Thread(target=transcribe_worker, daemon=True)
     worker.start()
     windows = SpeechWindows()
+    converter = None
     job_drops = [0]
     last_report = last_level = 0.0
+    peak_since_report = 0.0
     try:
         while not shutdown.is_set():
             try:
-                block = audio_q.get(timeout=0.1)
+                captured, rate = audio_q.get(timeout=0.1)
             except queue.Empty:
+                continue
+            if converter is None or converter.source_rate != rate:
+                converter = StreamingResampler(rate)
+            peak_since_report = max(peak_since_report, float(np.max(np.abs(captured))) if len(captured) else 0.0)
+            block = converter.convert(captured)
+            if not len(block):
                 continue
             now = time.monotonic()
             if now - last_level >= 0.2:
                 rms = float(np.sqrt(np.mean(block * block)))
-                emit({"type": "audio", "level": round(min(rms * 5, 1.0), 3)})
+                emit({"type": "audio", "level": round(min(rms * 5, 1.0), 3),
+                      "peak": round(peak_since_report, 3)})
+                peak_since_report = 0.0
                 last_level = now
             for job in windows.feed(block):
                 put_latest(jobs, job, job_drops)

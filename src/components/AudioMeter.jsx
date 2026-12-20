@@ -9,6 +9,8 @@ export default function AudioMeter({ listening, onAudioLevelChange }) {
   const [testActive, setTestActive] = useState(false);
   const [engineState, setEngineState] = useState('stopped');
   const [errorMessage, setErrorMessage] = useState('');
+  const [clipping, setClipping] = useState(false);
+  const clipUntil = useRef(0);
 
   const animFrameRef = useRef(null);
   const audioContextRef = useRef(null);
@@ -29,9 +31,13 @@ export default function AudioMeter({ listening, onAudioLevelChange }) {
         if (event.state === 'stopped') {
           setLevel(0);
           levelRef.current = 0;
+          setClipping(false);
+          clipUntil.current = 0;
         }
       } else if (event.type === 'audio' && typeof event.level === 'number') {
         const pyLevel = Math.min(1, Math.max(0, event.level));
+        if (event.peak >= 0.98) clipUntil.current = Date.now() + 2000;
+        setClipping(Date.now() < clipUntil.current);
         levelRef.current = pyLevel;
         setLevel(pyLevel);
         setBars(Array.from({ length: BAR_COUNT }, (_, i) =>
@@ -204,6 +210,7 @@ export default function AudioMeter({ listening, onAudioLevelChange }) {
               {Math.round(level * 100)}%
             </span>
           )}
+          {isLive && clipping && <span style={{ color: 'var(--danger)' }}>Input clipping</span>}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

@@ -216,12 +216,12 @@ export default function App() {
     }
   });
 
-  // Whisper model selection state (persisted in localStorage, defaulting to 'small')
+  // English speech is the default unless the operator selected another model.
   const [whisperModel, setWhisperModel] = useState(() => {
     try {
-      return localStorage.getItem('churchscreen_whisper_model') || 'small';
+      return localStorage.getItem('churchscreen_whisper_model') || 'small.en';
     } catch {
-      return 'small';
+      return 'small.en';
     }
   });
 
@@ -262,7 +262,7 @@ export default function App() {
     try {
       const targetEngine = engineOverride || transcriptionEngine;
       const targetDev = deviceOverride || selectedAudioDevice;
-      const targetModel = modelOverride || whisperModel || 'small';
+      const targetModel = modelOverride || whisperModel || 'small.en';
       const targetGroqKey = groqApiKey;
       const targetGroqModel = groqModel || 'whisper-large-v3';
 
@@ -275,7 +275,8 @@ export default function App() {
         groqApiKey: targetGroqKey ? targetGroqKey.trim() : '',
         groqModel: targetGroqModel,
         model: targetModel,
-        audioDevice: deviceArg
+        audioDevice: deviceArg,
+        audioChannel: Math.max(0, Number(targetDev?.channel || 1) - 1)
       };
 
       const resp = await window.churchscreen?.startTranscription?.(config);

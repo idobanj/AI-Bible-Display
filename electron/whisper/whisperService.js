@@ -140,13 +140,14 @@ async function start(config = {}) {
       engine: config.engine || (process.env.GROQ_API_KEY ? 'groq' : 'local'),
       groq_api_key: config.groqApiKey || process.env.GROQ_API_KEY || '',
       groq_model: config.groqModel || 'whisper-large-v3',
-      model: config.model || 'small',
+      model: config.model || 'small.en',
       device: config.device || 'cpu',
       compute_type: config.compute_type || 'int8',
       audio_device: config.audioDevice !== undefined ? config.audioDevice : null,
+      audio_channel: config.audioChannel || 0,
       initial_prompt: (config.initialPrompt && config.initialPrompt.trim()) ? config.initialPrompt.trim() : DEFAULT_BIBLE_INITIAL_PROMPT,
       vad_filter: config.vadFilter !== undefined ? config.vadFilter : true,
-      beam_size: config.beamSize !== undefined ? config.beamSize : 3
+      beam_size: config.beamSize !== undefined ? config.beamSize : 5
     };
 
     const spawnArgs = [

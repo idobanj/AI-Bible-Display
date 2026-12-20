@@ -39,6 +39,9 @@ test('supports context and split references without returning an old match', () 
     { minEnd: 'John chapter three '.length })?.label, 'John 3:16');
   assert.equal(parser.parseBibleReference('verse seventeen')?.label, 'John 3:17');
   assert.equal(parser.parseBibleReference('John 3:16', null, { minEnd: 20 }), null);
+  parser.resetActiveContext();
+  assert.equal(parser.parseBibleReference('First Corinthians chapter thirteen. Verse four.')?.label, '1 Corinthians 13:4');
+  assert.equal(parser.parseBibleReference('Matthew chapter five. Verses three to twelve.')?.label, 'Matthew 5:3-12');
 });
 
 test('rejected references do not alter the active context', () => {

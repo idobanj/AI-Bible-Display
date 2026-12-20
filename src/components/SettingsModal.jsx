@@ -12,7 +12,7 @@ export default function SettingsModal({
   onSelectTranscriptionEngine,
   groqModel = 'whisper-large-v3',
   onSelectGroqModel,
-  whisperModel = 'small',
+  whisperModel = 'small.en',
   onSelectWhisperModel
 }) {
   const [obsHost, setObsHost] = useState('localhost');
@@ -165,9 +165,9 @@ export default function SettingsModal({
                   const found = devices.find((d) => String(d.id || d.index) === String(val));
                   if (onSelectAudioDevice) {
                     if (val === 'default') {
-                      onSelectAudioDevice({ id: 'default', index: 'default', label: 'Default System Microphone' });
+                      onSelectAudioDevice({ id: 'default', index: 'default', label: 'Default System Microphone', channel: 1 });
                     } else if (found) {
-                      onSelectAudioDevice({ id: val, index: found.index, label: found.label, name: found.name });
+                      onSelectAudioDevice({ ...found, channel: 1 });
                     }
                   }
                 }}
@@ -179,8 +179,20 @@ export default function SettingsModal({
                 ))}
               </select>
             </div>
+            <div className="form-group">
+              <label htmlFor="audio-channel-select">Input channel</label>
+              <select
+                id="audio-channel-select"
+                className="form-control"
+                value={selectedAudioDevice?.channel || 1}
+                onChange={e => onSelectAudioDevice?.({ ...selectedAudioDevice, channel: Number(e.target.value) })}
+              >
+                {Array.from({ length: devices.find(d => String(d.id) === selectedDevice)?.channels || 1 },
+                  (_, i) => <option key={i + 1} value={i + 1}>Channel {i + 1}</option>)}
+              </select>
+            </div>
             <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-              Select an external mixer, USB sound card, or audio interface for church service feeds.
+              Select the device and the channel carrying the preacher’s microphone. For a stereo feed, try each channel while watching the live meter.
             </div>
           </section>
 
@@ -288,7 +300,7 @@ export default function SettingsModal({
                     <label>Local Whisper Model</label>
                     <select
                       className="form-control"
-                      value={whisperModel || 'small'}
+                      value={whisperModel || 'small.en'}
                       onChange={(e) => {
                         if (onSelectWhisperModel) {
                           onSelectWhisperModel(e.target.value);

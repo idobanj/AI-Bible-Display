@@ -65,7 +65,7 @@ module.exports = function createReferenceEngine(aliases, singleChapterBooks) {
       if (!ch) return null;
       chapter = ch.value;
       i = ch.next;
-      if (ts[i]?.value === ':' || ts[i]?.value === '.') i++;
+      if (ts[i]?.value === ':' || (ts[i]?.value === '.' && readNumber(ts, i + 1))) i++;
       else {
         // Permit common phrases between the chapter and verse.
         let j = i;

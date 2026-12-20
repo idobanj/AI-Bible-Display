@@ -13,13 +13,13 @@ import time
 import numpy as np
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
-from audio_pipeline import SAMPLE_RATE, SpeechWindows, remove_overlap
+from audio_pipeline import SAMPLE_RATE, SpeechWindows, prepare_speech, remove_overlap
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
-    parser.add_argument("--model", default="small")
+    parser.add_argument("--model", default="small.en")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--compute-type", default="int8")
     parser.add_argument("--prompt", default=None)
@@ -40,7 +40,7 @@ def main():
         for offset in range(0, len(audio), SAMPLE_RATE // 10):
             for chunk, utterance, sequence, overlap in windows.feed(audio[offset:offset + SAMPLE_RATE // 10]):
                 parts, _ = model.transcribe(
-                    chunk, language="en", beam_size=3, initial_prompt=prompt,
+                    prepare_speech(chunk), language="en", beam_size=5, temperature=0.0, initial_prompt=prompt,
                     condition_on_previous_text=False, vad_filter=True,
                     vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 200})
                 raw = " ".join(part.text.strip() for part in parts).strip()

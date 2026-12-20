@@ -169,7 +169,7 @@ def main():
     engine       = config.get("engine", "local")  # "groq" or "local"
     groq_api_key = config.get("groq_api_key", "").strip() or os.environ.get("GROQ_API_KEY", "").strip()
     groq_model   = config.get("groq_model", "whisper-large-v3").strip() or "whisper-large-v3"
-    model_size   = config.get("model", "small")
+    model_size   = config.get("model", "small.en")
     device       = config.get("device", "cpu")
     compute_type = config.get("compute_type", "int8")
     audio_device = config.get("audio_device", None)
