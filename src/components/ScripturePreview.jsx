@@ -136,16 +136,16 @@ export default function ScripturePreview({
               <span className="translation-badge" title="King James Version">KJV</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {autoDisplay && (
+              {autoDisplay && result.matchKind === 'reference' && (
                 <span className="badge badge-live" style={{ fontSize: '0.68rem', padding: '3px 8px' }}>
-                  Auto-Pushed
+                  Auto enabled
                 </span>
               )}
-              <span className="confidence-tag" title="Matched canonical reference">
+              <span className="confidence-tag" title={result.matchKind === 'quotation' ? 'Review the suggested quotation match' : 'Validated Bible reference'}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                High confidence
+                {result.matchKind === 'quotation' ? 'Quotation suggestion' : 'Validated reference'}
               </span>
             </div>
           </div>
@@ -175,7 +175,7 @@ export default function ScripturePreview({
               type="button"
               className="btn-primary"
               onClick={onDisplay}
-              title={autoDisplay ? "Already sent to OBS automatically. Click to re-display." : "Push this scripture to OBS text source"}
+              title="Push this scripture to OBS text source"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />

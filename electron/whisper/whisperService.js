@@ -12,10 +12,10 @@ const https = require('https');
 let child = null;
 let isRunning = false;
 let pendingStart = false;
+let generation = 0;
 let mainWindow = null;
 
-const DEFAULT_BIBLE_INITIAL_PROMPT =
-  'Holy Bible scriptures church sermon: Genesis, Exodus, Leviticus, Numbers, Deuteronomy, Joshua, Judges, Ruth, 1 Samuel, 2 Samuel, 1 Kings, 2 Kings, 1 Chronicles, 2 Chronicles, Ezra, Nehemiah, Esther, Job, Psalms, Proverbs, Ecclesiastes, Song of Solomon, Isaiah, Jeremiah, Lamentations, Ezekiel, Daniel, Hosea, Joel, Amos, Obadiah, Jonah, Micah, Nahum, Habakkuk, Zephaniah, Haggai, Zechariah, Malachi, Matthew, Mark, Luke, John, Acts, Romans, 1 Corinthians, 2 Corinthians, Galatians, Ephesians, Philippians, Colossians, 1 Thessalonians, 2 Thessalonians, 1 Timothy, 2 Timothy, Titus, Philemon, Hebrews, James, 1 Peter, 2 Peter, 1 John, 2 John, 3 John, Jude, Revelation. Chapter, verse.';
+const DEFAULT_BIBLE_INITIAL_PROMPT = require("../../python/bible_prompt.json");
 
 function setMainWindow(win) {
   mainWindow = win;
@@ -118,9 +118,11 @@ async function start(config = {}) {
     return { pending: true };
   }
   pendingStart = true;
+  const currentGeneration = ++generation;
 
   try {
     const pyCheck = await findWorkingPython(config.pythonPath);
+    if (currentGeneration !== generation) return { started: false, cancelled: true };
 
     if (!pyCheck.available) {
       pendingStart = false;
@@ -143,8 +145,8 @@ async function start(config = {}) {
       compute_type: config.compute_type || 'int8',
       audio_device: config.audioDevice !== undefined ? config.audioDevice : null,
       initial_prompt: (config.initialPrompt && config.initialPrompt.trim()) ? config.initialPrompt.trim() : DEFAULT_BIBLE_INITIAL_PROMPT,
-      vad_filter: config.vadFilter !== undefined ? config.vadFilter : false,
-      beam_size: config.beamSize !== undefined ? config.beamSize : 5
+      vad_filter: config.vadFilter !== undefined ? config.vadFilter : true,
+      beam_size: config.beamSize !== undefined ? config.beamSize : 3
     };
 
     const spawnArgs = [
@@ -158,11 +160,13 @@ async function start(config = {}) {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true
     });
+    const proc = child;
 
-    const rl = readline.createInterface({ input: child.stdout });
-    rl.on('line', _handleStdoutLine);
+    const rl = readline.createInterface({ input: proc.stdout });
+    rl.on('line', line => { if (child === proc) _handleStdoutLine(line); });
 
-    child.stderr.on('data', (data) => {
+    proc.stderr.on('data', (data) => {
+      if (child !== proc) return;
       const msg = data.toString().trim();
       if (msg) {
         console.error('[Python stderr]', msg);
@@ -176,7 +180,8 @@ async function start(config = {}) {
       }
     });
 
-    child.on('error', (err) => {
+    proc.on('error', (err) => {
+      if (child !== proc) return;
       isRunning = false;
       pendingStart = false;
       child = null;
@@ -187,7 +192,8 @@ async function start(config = {}) {
       _sendEvent({ type: 'status', state: 'stopped' });
     });
 
-    child.on('exit', (code, signal) => {
+    proc.on('exit', (code, signal) => {
+      if (child !== proc) return;
       isRunning = false;
       pendingStart = false;
       child = null;
@@ -207,6 +213,7 @@ async function start(config = {}) {
     });
     return { started: true };
   } catch (err) {
+    if (currentGeneration !== generation) return { started: false, cancelled: true };
     isRunning = false;
     pendingStart = false;
     child = null;
@@ -217,6 +224,8 @@ async function start(config = {}) {
 }
 
 function stop() {
+  generation++;
+  pendingStart = false;
   if (child && isRunning) {
     try {
       child.kill('SIGTERM');

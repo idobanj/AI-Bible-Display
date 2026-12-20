@@ -55,6 +55,35 @@ function seedFullBible(db) {
   console.log(`[Database] Successfully seeded ${count} verses in ${elapsed}ms.`);
 }
 
+function ensureVerseSearch(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS search_metadata (
+    key TEXT PRIMARY KEY, value TEXT NOT NULL
+  )`);
+  const exists = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'verse_search'").get();
+  db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS verse_search USING fts5(text, content='verses', content_rowid='rowid')");
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS verses_search_insert AFTER INSERT ON verses BEGIN
+      INSERT INTO verse_search(rowid, text) VALUES (new.rowid, new.text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS verses_search_delete AFTER DELETE ON verses BEGIN
+      INSERT INTO verse_search(verse_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+    END;
+    CREATE TRIGGER IF NOT EXISTS verses_search_update AFTER UPDATE ON verses BEGIN
+      INSERT INTO verse_search(verse_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+      INSERT INTO verse_search(rowid, text) VALUES (new.rowid, new.text);
+    END;
+  `);
+  const count = db.prepare('SELECT COUNT(*) AS count FROM verses').get().count;
+  const saved = db.prepare("SELECT value FROM search_metadata WHERE key = 'verse_search_version'").get()?.value;
+  const version = `1:${count}`;
+  if (!exists || saved !== version) {
+    db.transaction(() => {
+      db.exec("INSERT INTO verse_search(verse_search) VALUES ('rebuild')");
+      db.prepare("INSERT OR REPLACE INTO search_metadata(key, value) VALUES ('verse_search_version', ?)").run(version);
+    })();
+  }
+}
+
 function openBibleDatabase(userDataPath) {
   const dataDir = path.join(userDataPath, 'churchscreen-ai');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -77,7 +106,13 @@ function openBibleDatabase(userDataPath) {
     seedFullBible(db);
   }
 
+  try {
+    ensureVerseSearch(db);
+  } catch (error) {
+    console.warn('[Database] Quotation search unavailable:', error.message);
+  }
+
   return db;
 }
 
-module.exports = { openBibleDatabase, cleanVerseText };
+module.exports = { openBibleDatabase, cleanVerseText, ensureVerseSearch };

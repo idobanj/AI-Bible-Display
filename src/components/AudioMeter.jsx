@@ -32,10 +32,11 @@ export default function AudioMeter({ listening, onAudioLevelChange }) {
         }
       } else if (event.type === 'audio' && typeof event.level === 'number') {
         const pyLevel = Math.min(1, Math.max(0, event.level));
-        if (pyLevel > levelRef.current) {
-          levelRef.current = pyLevel;
-          setLevel(pyLevel);
-        }
+        levelRef.current = pyLevel;
+        setLevel(pyLevel);
+        setBars(Array.from({ length: BAR_COUNT }, (_, i) =>
+          Math.max(6, Math.min(100, pyLevel * 100 * (0.7 + 0.3 * Math.sin(i * 1.7 + pyLevel * 12))))
+        ));
       } else if (event.type === 'error') {
         if (event.message) setErrorMessage(event.message);
       }
@@ -48,6 +49,11 @@ export default function AudioMeter({ listening, onAudioLevelChange }) {
 
   // Web Audio API live microphone capture
   useEffect(() => {
+    // The live meter uses the same Python input as transcription.
+    if (listening) {
+      setTestActive(false);
+      return;
+    }
     if (!isLive) {
       if (animFrameRef.current) {
         cancelAnimationFrame(animFrameRef.current);

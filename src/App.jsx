@@ -21,6 +21,9 @@ export default function App() {
   });
 
   const lastDisplayedVerseRef = useRef(null);
+  const autoDisplayTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(autoDisplayTimer.current), []);
 
   // Sync saved OBS settings on mount
   useEffect(() => {
@@ -50,7 +53,8 @@ export default function App() {
     if (!text || !window.churchscreen?.processTranscript) return;
     try {
       const res = await window.churchscreen.processTranscript(text);
-      setResult(res);
+      // Keep the last valid preview while the speaker continues talking.
+      if (res?.verse || res?.detected) setResult(res);
 
       // Add to transcript history
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -65,27 +69,26 @@ export default function App() {
       ]);
 
       // Automatically display in OBS if autoDisplay is enabled
-      if (autoDisplay && res?.verse) {
-        if (lastDisplayedVerseRef.current !== res.verse.reference) {
-          lastDisplayedVerseRef.current = res.verse.reference;
-          if (window.churchscreen?.displayVerse) {
-            const response = await window.churchscreen.displayVerse(res.verse);
+      // Quotations can be ambiguous across passages. Operators review them first.
+      if (res?.verse) clearTimeout(autoDisplayTimer.current);
+      if (autoDisplay && res?.verse && res.matchKind === 'reference' && window.churchscreen?.displayVerse) {
+        const verse = res.verse;
+        // Allow a following window to complete a spoken number or range.
+        autoDisplayTimer.current = setTimeout(async () => {
+          if (lastDisplayedVerseRef.current === verse.reference) return;
+          try {
+            const response = await window.churchscreen.displayVerse(verse);
             if (response?.sent) {
-              setNotice({
-                type: 'success',
-                message: `Auto-displayed ${res.verse.reference} in OBS`
-              });
+              lastDisplayedVerseRef.current = verse.reference;
+              setNotice({ type: 'success', message: `Auto-displayed ${verse.reference} in OBS` });
             } else if (response?.message) {
-              setNotice({
-                type: 'info',
-                message: response.message
-              });
+              setNotice({ type: 'info', message: response.message });
             }
-            if (window.churchscreen?.getStatus) {
-              window.churchscreen.getStatus().then(setStatus).catch(() => {});
-            }
+            window.churchscreen?.getStatus?.().then(setStatus).catch(() => {});
+          } catch (err) {
+            setNotice({ type: 'error', message: err.message || 'Automatic display failed' });
           }
-        }
+        }, 800);
       }
     } catch (err) {
       setNotice({ type: 'error', message: err.message || 'Reference detection failed' });
@@ -118,6 +121,9 @@ export default function App() {
           setNotice({ type: 'error', message: event.message });
           setListening(false);
           setHasAudioError(true);
+          break;
+        case 'warning':
+          setNotice({ type: 'info', message: event.message });
           break;
         default:
           break;
@@ -158,6 +164,7 @@ export default function App() {
 
   // Toggle Hands-Free Auto-Display mode
   const handleToggleAutoDisplay = (enabled) => {
+    if (!enabled) clearTimeout(autoDisplayTimer.current);
     setAutoDisplay(enabled);
     localStorage.setItem('churchscreen_auto_display', String(enabled));
     if (window.churchscreen?.saveObsSettings) {
@@ -175,8 +182,9 @@ export default function App() {
   const handleDisplayInObs = async () => {
     if (!result?.verse || !window.churchscreen?.displayVerse) return;
     try {
-      lastDisplayedVerseRef.current = result.verse.reference;
+      clearTimeout(autoDisplayTimer.current);
       const response = await window.churchscreen.displayVerse(result.verse);
+      if (response?.sent) lastDisplayedVerseRef.current = result.verse.reference;
       if (response?.message) {
         setNotice({
           type: response.sent ? 'success' : 'info',
@@ -194,6 +202,7 @@ export default function App() {
 
   // Ignore / Dismiss current scripture preview
   const handleIgnore = () => {
+    clearTimeout(autoDisplayTimer.current);
     setResult(null);
   };
 
@@ -363,6 +372,7 @@ export default function App() {
 
   // Stop listening
   const handleStopListening = async () => {
+    clearTimeout(autoDisplayTimer.current);
     if (window.churchscreen?.stopTranscription) {
       await window.churchscreen.stopTranscription();
     }
