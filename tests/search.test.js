@@ -29,6 +29,8 @@ test('indexed quotation search and exact lookup on the KJV', () => {
   assert.equal(match?.verse.reference, 'John 3:16');
   assert.equal(match?.matchKind, 'quotation');
   assert.equal(searchQuotation(db, 'thank you everyone'), null);
+  assert.equal(searchQuotation(db, 'The new covenant is better', { book: 'Hebrews', chapter: 8 }), null);
+  assert.equal(searchQuotation(db, 'the mediator of a better covenant', { book: 'Hebrews', chapter: 8 })?.verse.reference, 'Hebrews 8:6');
   const processor = createTranscriptProcessor(db);
   processor.reset();
   assert.equal(processor.process('John chapter three').verse, null);

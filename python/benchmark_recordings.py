@@ -13,7 +13,7 @@ import time
 import numpy as np
 from faster_whisper import WhisperModel
 from faster_whisper.audio import decode_audio
-from audio_pipeline import SAMPLE_RATE, SpeechWindows, prepare_speech, remove_overlap
+from audio_pipeline import SAMPLE_RATE, SpeechWindows, prepare_speech, remove_overlap, is_repetitive
 
 
 def main():
@@ -25,8 +25,7 @@ def main():
     parser.add_argument("--prompt", default=None)
     args = parser.parse_args()
     entries = [json.loads(line) for line in args.manifest.read_text(encoding="utf8").splitlines() if line.strip()]
-    default_prompt = json.loads(Path(__file__).with_name("bible_prompt.json").read_text(encoding="utf8"))
-    prompt = args.prompt if args.prompt is not None else default_prompt
+    prompt = args.prompt or None
     model = WhisperModel(args.model, device=args.device, compute_type=args.compute_type)
     cases = []
     for entry in entries:
@@ -44,6 +43,9 @@ def main():
                     condition_on_previous_text=False, vad_filter=True,
                     vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 200})
                 raw = " ".join(part.text.strip() for part in parts).strip()
+                if is_repetitive(raw):
+                    previous, last_utterance, last_sequence = "", None, None
+                    continue
                 continuous = overlap and utterance == last_utterance and sequence == last_sequence + 1
                 text = remove_overlap(previous, raw) if continuous else raw
                 previous, last_utterance, last_sequence = raw, utterance, sequence

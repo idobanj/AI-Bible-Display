@@ -15,8 +15,6 @@ let pendingStart = false;
 let generation = 0;
 let mainWindow = null;
 
-const DEFAULT_BIBLE_INITIAL_PROMPT = require("../../python/bible_prompt.json");
-
 function setMainWindow(win) {
   mainWindow = win;
 }
@@ -145,7 +143,7 @@ async function start(config = {}) {
       compute_type: config.compute_type || 'int8',
       audio_device: config.audioDevice !== undefined ? config.audioDevice : null,
       audio_channel: config.audioChannel || 0,
-      initial_prompt: (config.initialPrompt && config.initialPrompt.trim()) ? config.initialPrompt.trim() : DEFAULT_BIBLE_INITIAL_PROMPT,
+      initial_prompt: config.initialPrompt?.trim() || '',
       vad_filter: config.vadFilter !== undefined ? config.vadFilter : true,
       beam_size: config.beamSize !== undefined ? config.beamSize : 5
     };

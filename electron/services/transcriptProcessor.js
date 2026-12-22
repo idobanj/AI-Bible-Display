@@ -1,4 +1,4 @@
-const { parseBibleReference, resetActiveContext } = require('./referenceParser');
+const { parseBibleReference, resetActiveContext, getActiveContext } = require('./referenceParser');
 const { searchQuotation } = require('./quotationSearch');
 const { findVerse } = require('../database/bibleQueries');
 
@@ -20,9 +20,10 @@ function createTranscriptProcessor(db) {
     const validate = ref => !!findVerse(db, ref);
     let reference = parseBibleReference(combined, null, { minEnd: prefix.length, validate });
     if (!reference) reference = parseBibleReference(trimmed, null, { validate });
-    const quotation = !reference ? searchQuotation(db, trimmed) : null;
-    const splitQuotation = !reference && !quotation && prefix
-      ? searchQuotation(db, combined) : null;
+    const context = getActiveContext();
+    const quotation = !reference ? searchQuotation(db, trimmed, context) : null;
+    const splitQuotation = !reference && !quotation && prefix && trimmed.split(/\s+/).length >= 2
+      ? searchQuotation(db, combined, context) : null;
     recent = combined.split(/\s+/).slice(-40).join(' ');
     clearTimeout(timer);
     timer = setTimeout(() => { recent = ''; }, 5000);

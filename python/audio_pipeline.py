@@ -106,3 +106,15 @@ def remove_overlap(previous, current):
     if old and new and old[-1] == new[0] and len(new[0]) >= 3:
         return current[matches[0].end():].lstrip(" ,.;:!?-")
     return current.strip()
+
+
+def is_repetitive(text):
+    """Reject obvious decoder loops while preserving ordinary repeated words."""
+    tokens = re.findall(r"[a-z0-9]+", text.lower())
+    for size in (1, 2, 3):
+        repeats = 4 if size == 1 else 3
+        for i in range(len(tokens) - size * repeats + 1):
+            phrase = tokens[i:i + size]
+            if all(tokens[i + n * size:i + (n + 1) * size] == phrase for n in range(1, repeats)):
+                return True
+    return False

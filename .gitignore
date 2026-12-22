@@ -157,3 +157,6 @@ scratch/
 # ==========================================
 *.log
 logs/
+
+# Local sermon recordings, transcripts and test reports
+reports/

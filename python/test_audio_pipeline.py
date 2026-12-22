@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from audio_pipeline import SAMPLE_RATE, SpeechWindows, StreamingResampler, prepare_speech, remove_overlap
+from audio_pipeline import SAMPLE_RATE, SpeechWindows, StreamingResampler, prepare_speech, remove_overlap, is_repetitive
 
 
 def block(level):
@@ -50,6 +50,11 @@ class SpeechWindowsTest(unittest.TestCase):
         self.assertTrue(15900 <= len(audio) <= 16000)
         peak_hz = np.argmax(np.abs(np.fft.rfft(audio))) * SAMPLE_RATE / len(audio)
         self.assertAlmostEqual(peak_hz, 1000, delta=3)
+
+    def test_decoder_loops_are_rejected(self):
+        self.assertTrue(is_repetitive("Revelation, Revelation, Revelation, Revelation"))
+        self.assertTrue(is_repetitive("the new covenant the new covenant the new covenant"))
+        self.assertFalse(is_repetitive("Amen, amen. We read from Exodus."))
 
 
 if __name__ == "__main__":

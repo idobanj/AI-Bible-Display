@@ -2,10 +2,9 @@ const STOP = new Set(('a an and are as at be been but by for from had has hath h
 const words = text => (text.toLowerCase().match(/[a-z0-9]+/g) || []);
 const content = tokens => [...new Set(tokens.filter(w => w.length > 2 && !STOP.has(w)))];
 
-function scoreQuote(query, verse) {
-  const q = words(query).slice(-32);
+function scoreWindow(q, verse) {
   const v = words(verse);
-  if (q.length < 5 || v.length < 5) return 0;
+  if (q.length < 6 || v.length < 5) return 0;
   const qs = new Set(content(q));
   const vs = new Set(content(v));
   let shared = 0;
@@ -23,25 +22,43 @@ function scoreQuote(query, verse) {
     }
     prev = row;
   }
-  if (longest < 3) return 0;
+  if (longest < 4) return 0;
   return 0.55 * (shared / qs.size) + 0.45 * Math.min(1, longest / Math.min(q.length, v.length));
 }
 
-function searchQuotation(db, text) {
+function scoreQuote(query, verse) {
+  const tokens = words(query).slice(-32);
+  return Math.max(...[8, 14, 24, 32].map(n => scoreWindow(tokens.slice(-n), verse)));
+}
+
+function searchQuotation(db, text, context = null) {
   const q = words(text).slice(-32);
   const terms = content(q).sort((a, b) => b.length - a.length).slice(0, 12);
-  if (q.length < 5 || terms.length < 3) return null;
+  if (q.length < 6 || terms.length < 3) return null;
   try {
     const match = terms.map(t => '"' + t + '"').join(' OR ');
-    const rows = db.prepare(`
+    const select = `
       SELECT v.book, v.chapter, v.verse, v.text
       FROM verse_search JOIN verses v ON v.rowid = verse_search.rowid
-      WHERE verse_search MATCH ? ORDER BY bm25(verse_search) LIMIT 40
-    `).all(match);
-    const ranked = rows.map(row => ({ row, score: scoreQuote(text, row.text) }))
+      WHERE verse_search MATCH ?
+    `;
+    const rows = db.prepare(select + ' ORDER BY bm25(verse_search) LIMIT 40').all(match);
+    if (context?.book && context.chapter) {
+      const book = context.book === 'Psalm' ? 'Psalms' : context.book;
+      rows.push(...db.prepare(select + ' AND v.book = ? AND v.chapter = ? ORDER BY bm25(verse_search) LIMIT 20')
+        .all(match, book, context.chapter));
+    }
+    const unique = new Map(rows.map(row => [`${row.book}:${row.chapter}:${row.verse}`, row]));
+    const ranked = [...unique.values()].map(row => {
+      const base = scoreQuote(text, row.text);
+      const book = context?.book === 'Psalm' ? 'Psalms' : context?.book;
+      const boost = base >= 0.72 && row.book === book
+        ? (row.chapter === context.chapter ? 0.09 : 0.025) : 0;
+      return { row, base, score: base + boost };
+    }).filter(item => item.base >= 0.72)
       .sort((a, b) => b.score - a.score);
     const best = ranked[0];
-    if (!best || best.score < 0.72 || best.score - (ranked[1]?.score || 0) < 0.06) return null;
+    if (!best || best.score - (ranked[1]?.score || 0) < 0.06) return null;
     const { book, chapter, verse } = best.row;
     return {
       detected: { book, chapter, startVerse: verse, endVerse: verse, label: `${book} ${chapter}:${verse}` },

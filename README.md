@@ -22,8 +22,8 @@ Configure the OBS WebSocket connection and the target text source in Settings. A
 
 - Python captures audio continuously and transcribes overlapping speech windows in a background worker. Backlog warnings indicate that windows may have been dropped.
 - The reference parser supports written references, spoken numbers, ranges, and contextual verses. Incomplete references are held until a verse number is available.
-- SQLite validates the complete verse range. An FTS5 index searches KJV verse text for quotation suggestions.
-- Local speech recognition uses faster-whisper with voice activity filtering. Actual speed and accuracy depend on the input, hardware, model, and background noise.
+- SQLite validates the complete verse range. An FTS5 index searches KJV verse text for quotation suggestions, with a small preference for the recently announced chapter when the wording also matches.
+- Local speech recognition uses faster-whisper with voice activity filtering. The default runs without a Bible prompt to reduce repeated book names. Obvious decoder loops are discarded. Actual speed and accuracy depend on the input, hardware, model, and background noise.
 
 ## Checks
 

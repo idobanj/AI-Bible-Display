@@ -4,7 +4,7 @@ import threading
 import time
 import numpy as np
 import sounddevice as sd
-from audio_pipeline import SAMPLE_RATE, SpeechWindows, StreamingResampler, prepare_speech, remove_overlap
+from audio_pipeline import SAMPLE_RATE, SpeechWindows, StreamingResampler, prepare_speech, remove_overlap, is_repetitive
 
 
 def run_live(config, model, engine, prompt, shutdown, emit, resample,
@@ -98,6 +98,10 @@ def run_live(config, model, engine, prompt, shutdown, emit, resample,
                         vad_filter=bool(config.get("vad_filter", True)),
                         vad_parameters={"min_silence_duration_ms": 400, "speech_pad_ms": 200})
                     raw = " ".join(s.text.strip() for s in segments).strip()
+                if is_repetitive(raw):
+                    previous = ""
+                    last_utterance = last_sequence = None
+                    continue
                 continuous = overlaps and utterance == last_utterance and sequence == last_sequence + 1
                 text = remove_overlap(previous, raw) if continuous else raw.strip()
                 previous, last_utterance, last_sequence = raw, utterance, sequence
